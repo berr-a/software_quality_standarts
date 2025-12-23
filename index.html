@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Software Quality Standards - Phase 3 Final Prototip</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #2e7d32; --error: #d32f2f; --bg: #f8faf8; --text: #1a1a1a; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.6; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: auto; display: grid; grid-template-columns: 1fr 350px; gap: 20px; }
+        header { grid-column: 1 / -1; text-align: center; margin-bottom: 30px; }
+        
+        /* UI/UX: Modern Kart Tasarımı */
+        .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #e0e0e0; }
+        .product-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #eee; }
+        
+        /* Butonlar: Kullanılabilirlik (3 Adım Kuralı) */
+        button { cursor: pointer; transition: all 0.2s; border-radius: 6px; border: none; font-weight: 600; }
+        .btn-add { background: var(--primary); color: white; padding: 8px 16px; }
+        .btn-add:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-add:disabled { background: #ccc; cursor: not-allowed; }
+        
+        /* Hata Yönetimi: Defansif Uyarılar */
+        .error-toast { background: #ffebee; color: var(--error); padding: 10px; border-radius: 6px; margin-top: 10px; display: none; font-size: 0.85em; border: 1px solid var(--error); }
+        
+        /* Sepet Bölümü */
+        .cart-sticky { position: sticky; top: 20px; height: fit-content; }
+        .total-box { margin-top: 20px; padding-top: 15px; border-top: 2px solid var(--primary); font-size: 1.1em; }
+        
+        /* Debug Console: Performans Kanıtı İçin */
+        #debug-log { grid-column: 1 / -1; background: #1e1e1e; color: #4af626; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 0.8em; margin-top: 30px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🌿 Butik Teraryum Malzemeleri</h1>
+    <p>ISO/IEC 25010 & Phase 2 Standartları Denetim Paneli</p>
+</header>
+
+<div class="container">
+    <section class="card">
+        <h2>Ürün Envanteri</h2>
+        <div id="product-list"></div>
+    </section>
+
+    <aside class="card cart-sticky">
+        <h2>🛒 Sepetiniz</h2>
+        <div id="cart-items"></div>
+        <div class="total-box">
+            <div>Ara Toplam: <span id="sub-total">0.00</span> TL</div>
+            <div>KDV (%20): <span id="tax-total">0.00</span> TL</div>
+            <div style="font-weight: bold; color: var(--primary); margin-top: 5px;">
+                Genel Toplam: <span id="grand-total">0.00</span> TL
+            </div>
+        </div>
+        <button onclick="QualitySystem.clearCart()" style="margin-top: 20px; background: #eee; width: 100%; padding: 10px;">Sepeti Boşalt</button>
+    </aside>
+
+    <div id="debug-log">
+        > Sistem Hazır. ISO/IEC 25010 İzleme Başlatıldı...<br>
+    </div>
+</div>
+
+<script>
+/**
+ * KALİTE GÜVENCE PLANI & KOD STANDARTLARI (Phase 2 - Section 3)
+ * İsimlendirme: CamelCase (Uygulandı)
+ * Defansif Programlama & İstisna Yönetimi (Uygulandı)
+ */
+const QualitySystem = {
+    // 1. Sabit Veri Seti (Phase 1 - IN Scope) [cite: 26, 447]
+    products: [
+        { id: 1, name: "Mini Teraryum Kiti", price: 450.00, stock: 5 },
+        { id: 2, name: "Canlı Yosun Paketi", price: 80.00, stock: 10 },
+        { id: 3, name: "Dekoratif Beyaz Kum", price: 60.00, stock: 3 },
+        { id: 4, name: "Cam Fanus (Orta)", price: 250.00, stock: 0 } // Stokta Yok Senaryosu [cite: 46]
+    ],
+
+    // 2. Kurtarılabilirlik (localStorage) [cite: 31, 54, 128]
+    cart: JSON.parse(localStorage.getItem('teraryum_sepet_final')) || [],
+
+    log: function(msg) {
+        const logEl = document.getElementById('debug-log');
+        logEl.innerHTML += `> ${msg}<br>`;
+        logEl.scrollTop = logEl.scrollHeight;
+    },
+
+    init: function() {
+        const listEl = document.getElementById('product-list');
+        this.products.forEach(p => {
+            listEl.innerHTML += `
+                <div class="product-item">
+                    <div>
+                        <strong>${p.name}</strong><br>
+                        <small>${p.price.toFixed(2)} TL | Stok: ${p.stock}</small>
+                        <div id="err-${p.id}" class="error-toast"></div>
+                    </div>
+                    <button class="btn-add" id="btn-${p.id}" ${p.stock === 0 ? 'disabled' : ''} 
+                            onclick="QualitySystem.addToCart(${p.id})">
+                        ${p.stock === 0 ? 'Tükendi' : 'Ekle'}
+                    </button>
+                </div>`;
+        });
+        this.renderCart();
+    },
+
+    // 3. Performans Etkinliği (Target: < 100ms) [cite: 70, 128, 534]
+    renderCart: function() {
+        const startTime = performance.now(); // Teknik Doğrulama (Phase 2 - 5.2) [cite: 376]
+        
+        try {
+            const cartEl = document.getElementById('cart-items');
+            cartEl.innerHTML = this.cart.length === 0 ? '<p style="color:#999">Henüz ürün eklenmedi.</p>' : '';
+            
+            let araToplam = 0;
+            this.cart.forEach((item, index) => {
+                araToplam += item.price * item.quantity;
+                cartEl.innerHTML += `
+                    <div style="display:flex; justify:space-between; font-size:0.9em; margin-bottom:8px;">
+                        <span>${item.name} (x${item.quantity})</span>
+                        <span style="margin-left:auto">${(item.price * item.quantity).toFixed(2)} TL</span>
+                        <button onclick="QualitySystem.removeItem(${index})" style="margin-left:10px; color:var(--error); background:none">✕</button>
+                    </div>`;
+            });
+
+            // 4. Fonksiyonel Doğruluk (KDV %20) [cite: 74, 182, 397]
+            const kdv = araToplam * 0.20;
+            const genelToplam = araToplam + kdv;
+
+            document.getElementById('sub-total').innerText = araToplam.toFixed(2);
+            document.getElementById('tax-total').innerText = kdv.toFixed(2);
+            document.getElementById('grand-total').innerText = genelToplam.toFixed(2);
+
+            localStorage.setItem('teraryum_sepet_final', JSON.stringify(this.cart)); // Reliability [cite: 45]
+
+            const duration = performance.now() - startTime;
+            this.log(`Sepet Güncellendi. Süre: ${duration.toFixed(4)}ms (Target < 100ms)`);
+            
+        } catch (e) {
+            this.log(`KRİTİK HATA: ${e.message}`); // İstisna Yönetimi [cite: 323]
+        }
+    },
+
+    // 5. Hata Toleransı & Kullanıcı Hatasından Korunma [cite: 79, 204, 383]
+    addToCart: function(id) {
+        const product = this.products.find(p => p.id === id);
+        const cartItem = this.cart.find(item => item.id === id);
+        const currentQty = cartItem ? cartItem.quantity : 0;
+
+        // Defansif Programlama (Stok Kontrolü) [cite: 302, 321, 647]
+        if (currentQty + 1 > product.stock) {
+            this.showError(id, `Stok yetersiz! (Mevcut: ${product.stock})`);
+            this.log(`HATA: Stok sınırı aşıldı! (Ürün ID: ${id})`);
+            return;
+        }
+
+        if (cartItem) {
+            cartItem.quantity++;
+        } else {
+            this.cart.push({ ...product, quantity: 1 });
+        }
+        
+        this.log(`Başarılı: ${product.name} sepete eklendi.`);
+        this.renderCart();
+    },
+
+    showError: function(id, msg) {
+        const el = document.getElementById(`err-${id}`);
+        el.innerText = `⚠️ ${msg}`;
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 3000); // Kullanılabilirlik (Geri Bildirim)
+    },
+
+    removeItem: function(index) {
+        this.cart.splice(index, 1);
+        this.renderCart();
+    },
+
+    clearCart: function() {
+        if(confirm("Sepeti boşaltmak istediğinize emin misiniz?")) { // UAT: Kabul Testi
+            this.cart = [];
+            this.renderCart();
+        }
+    }
+};
+
+// Uygulamayı Başlat
+window.onload = () => QualitySystem.init();
+</script>
+
+</body>
+</html>
